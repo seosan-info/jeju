@@ -285,6 +285,34 @@ BAND_LABEL = OrderedDict(
 )
 
 
+def load_js_bus(repo: Path):
+    """index.html 안 `const BUS = {...}` (DATA 밖에 따로 둔 버스 자료)를 읽는다.
+
+    제주처럼 DATA.bus 를 비워 두고 별도 상수에 노선을 담는 사이트가 있어,
+    버스 가이드(guide/bus/)가 404 로 남지 않게 여기서 함께 읽는다.
+    """
+    f = repo / "index.html"
+    if not f.is_file():
+        return None
+    try:
+        txt = f.read_text(encoding="utf-8")
+    except Exception:
+        return None
+    m = re.search(r"const\s+BUS\s*=\s*(\{.*?\});\s*\n", txt, re.S)
+    if not m:
+        return None
+    raw = m.group(1)
+    try:
+        d = json.loads(raw)
+    except Exception:
+        # 자바스크립트 객체 표기(홑따옴표·맨키)도 받아 준다
+        try:
+            d = json.loads(re.sub(r"([{,]\s*)([A-Za-z_$][\w$]*)\s*:", r'\1"\2":', raw))
+        except Exception:
+            return None
+    return d if isinstance(d, dict) else None
+
+
 def load_routes_json(repo: Path):
     """사이트가 버스노선 탭에서 쓰는 routes.json(노선·정류장)을 읽는다."""
     f = repo / "routes.json"
@@ -386,6 +414,9 @@ class Site:
         self.brands = [b for b in (deals.get("brands") or []) if isinstance(b, dict)]
         self.deals_updated = deals.get("updated") or self.updated
         self.bus = self.data.get("bus")
+        if not has_bus(self.bus):
+            # DATA.bus 가 비어 있으면 index.html 의 `const BUS` 를 쓴다(제주 등)
+            self.bus = load_js_bus(repo) or self.bus
         self.routes_json = load_routes_json(repo)
         self.tabs = self._tab_counts()
         self.dong_of = {}
@@ -1690,11 +1721,23 @@ def _routes_sections(bus):
         secs.append(("여객선 터미널", "", html))
 
     # D) 군산 (city / term / info)
-    gc = [x for x in (bus.get("city") or []) if isinstance(x, dict)]
+    gc = [x for x in (bus.get("city") or []) if isinstance(x, dict)
+          and (x.get("from") or x.get("to") or x.get("via") or x.get("head"))]
     if gc:
         secs.append(("시내버스 노선", "", _table(
             ["노선", "기점", "경유", "종점", "배차"],
             [[c.get("no"), c.get("from"), c.get("via"), c.get("to"), c.get("head")] for c in gc])))
+    # D-2) 제주 (city: 노선·행선지·첫차·막차·운행 시각)
+    jc = [x for x in (bus.get("city") or []) if isinstance(x, dict) and x.get("dest")]
+    if jc:
+        def _times(v):
+            return " · ".join(v) if isinstance(v, list) and v else ""
+        note = ("TAGO에 등록된 노선 " + fmt(len(jc)) + "개입니다. 제주는 노선별 첫차·막차가 계절·요일별로 달라 "
+                "출발 시각은 실시간 도착 화면에서 확인하세요.")
+        secs.append(("시내버스 노선", note, _table(
+            ["노선", "행선지·경유", "첫차", "막차", "운행 시각", "비고"],
+            [[c.get("no"), c.get("dest"), c.get("first") or "-", c.get("last") or "-",
+              _times(c.get("times")) or "-", c.get("note")] for c in jc])))
     gt = [x for x in (bus.get("term") or []) if isinstance(x, dict)]
     if gt:
         secs.append(("시외·고속 노선", "", _table(
