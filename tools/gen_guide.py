@@ -352,6 +352,15 @@ def site_info(repo: Path, data: dict) -> dict:
     m = re.search(r"<title>(.*?)</title>", src, re.S)
     title = re.sub(r"\s+", " ", m.group(1)).strip() if m else repo.name
     label = re.split(r"\s+[—–|]\s+", title)[0].strip()
+    # 제목이 "키워드 꼬리 … | 제주시생활정보" 형태면 마지막 | 뒤 사이트 이름을 지역 라벨로 쓴다.
+    # (앞부분을 그대로 쓰면 "제주시 심야약국·…·아이 나들이에서 차로 3시간 안" 처럼 문장이 깨진다)
+    if "|" in title:
+        tail = [p.strip() for p in title.split("|") if p.strip()]
+        if tail:
+            for suf in (" 생활정보", "생활정보"):
+                if tail[-1].endswith(suf) and len(tail[-1]) > len(suf):
+                    label = tail[-1][: -len(suf)].strip()
+                    break
     for suf in (" 생활정보", "생활정보"):
         if label.endswith(suf):
             label = label[: -len(suf)].strip()
