@@ -3960,7 +3960,7 @@ function nsEach(list, limit, fn){
 /* 제주시 정류장 전체(약 1,700곳) — 12시간 캐시 */
 function nsStops(){
   try {
-    const raw = localStorage.getItem('changwon_stops_v1');
+    const raw = localStorage.getItem('jeju_stops_v1');
     if (raw){
       const o = JSON.parse(raw);
       if (o && o.full && o.v && o.v.length && Date.now() - o.t < 12 * 3600 * 1000) return Promise.resolve(o.v);
@@ -3984,7 +3984,7 @@ function nsStops(){
       id: String(s.nodeid || ''), nm: String(s.nodenm || '').trim(), no: String(s.nodeno || ''),
       lat: Number(s.gpslati), lng: Number(s.gpslong)
     })).filter(s => s.id && s.nm && isFinite(s.lat) && isFinite(s.lng));
-    if (res.done) { try { localStorage.setItem('changwon_stops_v1', JSON.stringify({ t:Date.now(), v:v, full:true })); } catch(e){} }
+    if (res.done) { try { localStorage.setItem('jeju_stops_v1', JSON.stringify({ t:Date.now(), v:v, full:true })); } catch(e){} }
     return v;
   });
 }
